@@ -26,6 +26,9 @@ const schema = z
     TRUST_PROXY: z.string().default('false'),
     LOG_LEVEL: z.string().default('info'),
     REDIS_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
+    EMAIL_PROVIDER: z.enum(['resend', 'brevo']).default('resend'),
+    BREVO_API_KEY: z.preprocess((value) => value === '' ? undefined : value, z.string().min(1).optional()),
+    BREVO_FROM_EMAIL: z.preprocess((value) => value === '' ? undefined : value, z.string().email().optional()),
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().email().optional(),
     REFRESH_TOKEN_ENCRYPTION_KEY: z.string().min(32).optional(),
@@ -58,13 +61,17 @@ const schema = z
           path: ['REDIS_URL'],
           message: 'REDIS_URL is required in production for shared rate limiting',
         });
-      if (!v.RESEND_API_KEY)
+      if (v.EMAIL_PROVIDER === 'brevo' && !v.BREVO_API_KEY)
+        ctx.addIssue({ code: 'custom', path: ['BREVO_API_KEY'], message: 'BREVO_API_KEY is required for Brevo' });
+      if (v.EMAIL_PROVIDER === 'brevo' && !v.BREVO_FROM_EMAIL)
+        ctx.addIssue({ code: 'custom', path: ['BREVO_FROM_EMAIL'], message: 'BREVO_FROM_EMAIL is required for Brevo' });
+      if (v.EMAIL_PROVIDER === 'resend' && !v.RESEND_API_KEY)
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['RESEND_API_KEY'],
           message: 'RESEND_API_KEY is required in production',
         });
-      if (!v.EMAIL_FROM)
+      if (v.EMAIL_PROVIDER === 'resend' && !v.EMAIL_FROM)
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['EMAIL_FROM'],

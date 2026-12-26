@@ -12,7 +12,7 @@
 - Dashboard daily activity uses a 30-day database aggregation; representative activity is scoped to that representative.
 
 ## Required production configuration
-Set NODE_ENV=production, DATABASE_URL to private TLS PostgreSQL, JWT_ACCESS_SECRET and REFRESH_TOKEN_ENCRYPTION_KEY from a secret manager, CLIENT_URL, COOKIE_SECURE=true, TRUST_PROXY to the exact ingress topology, REDIS_URL, RESEND_API_KEY, EMAIL_FROM, METRICS_TOKEN and LOG_LEVEL. Never commit secrets.
+Set NODE_ENV=production, DATABASE_URL to private TLS PostgreSQL, JWT_ACCESS_SECRET and REFRESH_TOKEN_ENCRYPTION_KEY from a secret manager, CLIENT_URL, COOKIE_SECURE=true, TRUST_PROXY to the exact ingress topology, REDIS_URL, EMAIL_PROVIDER and its matching server-side sender/API credentials (see deployment checklist), METRICS_TOKEN and LOG_LEVEL. Never commit secrets.
 
 ## Release gate (must be completed by the deploying organization)
 - Run migrations and full build/tests against an isolated PostgreSQL database and Redis instance.

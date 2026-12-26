@@ -4,7 +4,7 @@
 - Node.js 22.22.2+ (22.x) or 24.15+ (24.x) runtime for Express API.
 - Managed PostgreSQL with TLS/private networking and a least-privilege application user.
 - Redis for shared rate-limit counters (required in production).
-- Resend transactional email account with a verified sending domain.
+- Brevo or Resend transactional email account with a verified sending identity; authenticate your own sending domain for production.
 - Static frontend hosting with HTTPS.
 
 ## Required production environment
@@ -17,8 +17,10 @@
 - TRUST_PROXY set only to the exact ingress topology
 - REDIS_URL
 - METRICS_TOKEN (32+ random chars; scrape `/metrics` with `Authorization: Bearer ...`)
-- RESEND_API_KEY and EMAIL_FROM
+- EMAIL_PROVIDER=brevo with BREVO_API_KEY and BREVO_FROM_EMAIL, or EMAIL_PROVIDER=resend with RESEND_API_KEY and EMAIL_FROM (default)
 - LOG_LEVEL=info
+
+Keep credentials server-side. Select Brevo for HTTPS transactional delivery on hosts that block SMTP. Test the sender, delivery and verification/reset links before release. To return to Resend, select `EMAIL_PROVIDER=resend` with its valid configuration. There is no automatic provider retry or fallback to avoid duplicate messages.
 
 Serve `client/dist` with a fallback to `index.html` for client routes and forward `/api/v1` to Express. Serve the UI and API on the same site for the Lax refresh cookie. Start the built API with `npm --workspace server start`.
 
