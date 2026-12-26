@@ -1,0 +1,39 @@
+{
+  "name": "nexus-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:client": "npm --workspace client run dev",
+    "build": "npm --workspace server run build && npm --workspace client run build",
+    "test": "npm --workspace server test && npm --workspace client test",
+    "test:coverage": "npm --workspace server run test:coverage",
+    "format": "prettier --write .",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace client run typecheck",
+    "install:all": "npm install",
+    "test:e2e": "playwright test",
+    "test:server": "npm --workspace server test",
+    "test:client": "npm --workspace client test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0",
+    "npm": ">=10"
+  },
+  "overrides": {
+    "mysql2": "3.27.0",
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  }
+}

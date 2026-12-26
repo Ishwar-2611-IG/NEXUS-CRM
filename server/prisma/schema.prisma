@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  SALES_REP
+}
+enum RecordStatus {
+  ACTIVE
+  DISABLED
+}
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  UNQUALIFIED
+  CONVERTED
+}
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  LINKEDIN
+  CAMPAIGN
+  OTHER
+}
+enum DealStage {
+  QUALIFICATION
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+enum CompanySize {
+  SIZE_1_10
+  SIZE_11_50
+  SIZE_51_200
+  SIZE_201_500
+  SIZE_501_PLUS
+  UNKNOWN
+}
+enum ActivityEntity {
+  LEAD
+  CONTACT
+  COMPANY
+  DEAL
+  TASK
+}
+
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model Organization {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(100)
+  slug String @unique @db.VarChar(120)
+  timezone String @default("Asia/Kolkata") @db.VarChar(80)
+  status RecordStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users User[]
+  leads Lead[]
+  contacts Contact[]
+  companies Company[]
+  deals Deal[]
+  tasks Task[]
+  activities Activity[]
+  @@index([status])
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  name String @db.VarChar(80)
+  email String @unique @db.VarChar(254)
+  passwordHash String @db.VarChar(255)
+  role Role @default(SALES_REP)
+  status RecordStatus @default(ACTIVE)
+  sessionVersion Int @default(0)
+  failedLoginAttempts Int @default(0)
+  lockUntil DateTime?
+  lastLoginAt DateTime?
+  emailVerifiedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  refreshSessions RefreshSession[]
+  accountTokens AccountToken[]
+  assignedLeads Lead[] @relation("LeadAssignee")
+  ownedContacts Contact[] @relation("ContactOwner")
+  ownedCompanies Company[] @relation("CompanyOwner")
+  ownedDeals Deal[] @relation("DealOwner")
+  assignedTasks Task[] @relation("TaskAssignee")
+  activities Activity[] @relation("ActivityActor")
+  @@index([orgId, role])
+  @@index([orgId, status])
+}
+
+model RefreshSession {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique @db.Char(64)
+  familyId String @db.Uuid
+  replacedByHash String? @db.Char(64)
+  replacedByEncryptedToken String? @db.Text
+  graceUntil DateTime?
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String? @db.VarChar(300)
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model AccountToken {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique @db.Char(64)
+  purpose AccountTokenPurpose
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, purpose, consumedAt])
+  @@index([expiresAt])
+}
+
+model Lead {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  firstName String @db.VarChar(60)
+  lastName String @db.VarChar(60)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(30)
+  companyName String? @db.VarChar(120)
+  source LeadSource @default(OTHER)
+  status LeadStatus @default(NEW)
+  estimatedValue Decimal @default(0) @db.Decimal(14,2)
+  assignedToId String? @db.Uuid
+  notes String? @db.VarChar(2000)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  assignedTo User? @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  @@index([orgId, createdAt])
+  @@index([orgId, status])
+  @@index([orgId, email])
+  @@index([orgId, deletedAt])
+}
+
+model Contact {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  firstName String @db.VarChar(60)
+  lastName String @db.VarChar(60)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(30)
+  title String? @db.VarChar(100)
+  companyId String? @db.Uuid
+  ownerId String? @db.Uuid
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  owner User? @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  deals Deal[]
+  @@index([orgId, email])
+  @@index([orgId, createdAt])
+  @@index([orgId, deletedAt])
+}
+
+model Company {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  name String @db.VarChar(120)
+  website String? @db.VarChar(300)
+  industry String? @db.VarChar(100)
+  size CompanySize @default(UNKNOWN)
+  ownerId String? @db.Uuid
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  owner User? @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  contacts Contact[]
+  deals Deal[]
+  @@index([orgId, name])
+  @@index([orgId, deletedAt])
+}
+
+model Deal {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  title String @db.VarChar(160)
+  companyId String? @db.Uuid
+  contactId String? @db.Uuid
+  amount Decimal @db.Decimal(14,2)
+  currency String @default("INR") @db.Char(3)
+  stage DealStage @default(QUALIFICATION)
+  probability Int @default(10)
+  expectedCloseDate DateTime?
+  ownerId String @db.Uuid
+  lostReason String? @db.VarChar(500)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  owner User @relation("DealOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  @@index([orgId, stage, createdAt])
+  @@index([orgId, ownerId])
+  @@index([orgId, deletedAt])
+}
+
+model Task {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  title String @db.VarChar(160)
+  description String? @db.VarChar(2000)
+  status TaskStatus @default(TODO)
+  priority TaskPriority @default(MEDIUM)
+  dueAt DateTime?
+  assigneeId String @db.Uuid
+  relatedType ActivityEntity?
+  relatedId String? @db.Uuid
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  assignee User @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  @@index([orgId, assigneeId, dueAt])
+  @@index([orgId, status])
+  @@index([orgId, deletedAt])
+}
+
+model Activity {
+  id String @id @default(uuid()) @db.Uuid
+  orgId String @db.Uuid
+  actorId String @db.Uuid
+  action String @db.VarChar(80)
+  entityType ActivityEntity
+  entityId String @db.Uuid
+  summary String @db.VarChar(300)
+  metadata Json @default("{}")
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actor User @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
+  @@index([orgId, entityType, entityId, createdAt])
+  @@index([orgId, createdAt])
+}

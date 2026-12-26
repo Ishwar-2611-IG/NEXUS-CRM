@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.vite
+playwright-report
+test-results
+
+*.tsbuildinfo
+
+# Local-only review notes and hosting metadata
+/docs/NEXUS_PRODUCTION_REVIEW_2026-12-26.md
+.vercel/
