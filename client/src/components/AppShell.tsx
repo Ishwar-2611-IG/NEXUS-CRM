@@ -59,7 +59,7 @@ export function AppShell() {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-[#B3C8BB] bg-[#C8DAD0] shadow-[5px_0_18px_rgba(31,47,44,0.13)] px-5 py-6 text-ink transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col bg-[#C8DAD0] shadow-[2px_0_10px_rgba(31,47,44,0.05)] px-5 py-6 text-ink transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible'}`}
       >
         <div className="mb-10 flex items-center justify-between">
           <div className="flex items-center gap-3">

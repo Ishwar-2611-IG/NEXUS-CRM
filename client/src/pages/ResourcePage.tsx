@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Pencil, Plus, Search, X } from 'lucide-react';
+import { Archive, Check, Pencil, Plus, Search, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -409,93 +409,119 @@ export function ResourcePage({ resource }: { resource: Resource }) {
       {modalOpen && (
         <dialog
           ref={dialog}
-          onCancel={() => setModalOpen(false)}
+          onCancel={(event) => {
+            if (saveMutation.isPending) { event.preventDefault(); return; }
+            setModalOpen(false);
+            setEditingId(null);
+          }}
           aria-labelledby="create-title"
-          className="max-h-[90vh] w-[95%] max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl backdrop:bg-ink/35"
+          aria-describedby="record-dialog-description"
+          className="record-dialog"
         >
-          <div className="mb-5 flex items-start justify-between">
-            <div>
-              <h3 id="create-title" className="font-display text-xl font-extrabold">
-                {editingId ? 'Edit' : 'Add'} {meta.singular}
-              </h3>
-              <p className="mt-1 text-xs text-muted">
-                Enter the details below to {editingId ? 'update' : 'create'} this record.
-              </p>
+          <header className="record-dialog-header">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <div className="record-dialog-icon" aria-hidden="true">
+                {editingId ? <Pencil size={21} strokeWidth={1.8} /> : <Plus size={23} strokeWidth={1.8} />}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[.17em] text-[#55776E]">Workspace / {meta.title}</p>
+                <h3 id="create-title" className="mt-1 font-display text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
+                  {editingId ? 'Edit' : 'Add'} {meta.singular}
+                </h3>
+                <p id="record-dialog-description" className="mt-1.5 text-xs leading-relaxed text-muted sm:text-sm">
+                  {editingId ? 'Update the information for this record.' : 'Add a new record to your customer workspace.'}
+                </p>
+              </div>
             </div>
             <button
+              type="button"
               aria-label="Close"
+              disabled={saveMutation.isPending}
               onClick={() => {
                 setModalOpen(false);
                 setEditingId(null);
               }}
-              className="rounded-lg p-2 hover:bg-canvas"
+              className="record-dialog-close"
             >
-              <X size={17} />
+              <X size={18} strokeWidth={1.9} />
             </button>
-          </div>
-          <form onSubmit={submit} className="space-y-4">
-            {meta.fields.map((field) => (
-              <label key={field.name} className="block">
-                <span className="mb-1.5 block text-xs font-bold">
-                  {field.label}
-                  {field.required && ' *'}
-                </span>
-                {field.options ? (
-                  <select
-                    required={field.required}
-                    value={form[field.name] ?? ''}
-                    onChange={(event) => setForm({ ...form, [field.name]: event.target.value })}
-                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-sage-500"
-                  >
-                    <option value="">Select {field.label.toLowerCase()}</option>
-                    {field.options.map((option) => (
-                      <option key={option} value={option}>
-                        {displayValue(option)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    required={field.required}
-                    step={
-                      field.type === 'number' && field.name !== 'probability' ? '0.01' : undefined
-                    }
-                    type={field.type ?? 'text'}
-                    value={form[field.name] ?? ''}
-                    onChange={(event) => setForm({ ...form, [field.name]: event.target.value })}
-                    className="w-full rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-sage-500"
-                  />
-                )}
-              </label>
-            ))}
-            {saveMutation.isError && (
-              <div role="alert" className="text-xs text-red-600">
-                {(saveMutation.error as any)?.response?.data?.error?.message ??
-                  'Unable to save record'}
+          </header>
+          <form onSubmit={submit} className="record-dialog-form">
+            <div className="record-dialog-body">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#45685E]">Record details</p>
+                <p className="text-[11px] text-muted"><span className="font-bold text-[#55776E]">*</span> Required fields</p>
               </div>
-            )}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setModalOpen(false);
-                  setEditingId(null);
-                }}
-                className="rounded-xl border border-line px-4 py-2.5 text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={saveMutation.isPending}
-                className="rounded-xl bg-sage-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-60"
-              >
-                {saveMutation.isPending
-                  ? 'Saving…'
-                  : editingId
-                    ? 'Save changes'
-                    : `Create ${meta.singular}`}
-              </button>
+              <div className="record-dialog-grid">
+                {meta.fields.map((field, index) => {
+                  const wide = ['notes', 'description', 'website', 'title'].includes(field.name);
+                  const multiline = ['notes', 'description'].includes(field.name);
+                  const id = `record-${field.name}`;
+                  const value = form[field.name] ?? '';
+                  const onChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+                    setForm((current) => ({ ...current, [field.name]: event.target.value }));
+                  return (
+                    <div key={field.name} className={wide ? 'record-field record-field-wide' : 'record-field'}>
+                      <label htmlFor={id} className="record-field-label">
+                        {field.label}
+                        {field.required && <span className="ml-1 text-[#3C7766]" aria-hidden="true">*</span>}
+                      </label>
+                      {field.options ? (
+                        <select id={id} required={field.required} value={value} onChange={onChange} className="record-field-control">
+                          <option value="">Select {field.label.toLowerCase()}</option>
+                          {field.options.map((option) => (
+                            <option key={option} value={option}>{displayValue(option)}</option>
+                          ))}
+                        </select>
+                      ) : multiline ? (
+                        <textarea id={id} rows={3} required={field.required} value={value} onChange={onChange} className="record-field-control record-field-textarea" placeholder={`Enter ${field.label.toLowerCase()}`} />
+                      ) : (
+                        <input
+                          id={id}
+                          autoFocus={index === 0}
+                          required={field.required}
+                          step={field.type === 'number' && field.name !== 'probability' ? '0.01' : undefined}
+                          type={field.type ?? 'text'}
+                          value={value}
+                          onChange={onChange}
+                          placeholder={field.type === 'datetime-local' ? undefined : `Enter ${field.label.toLowerCase()}`}
+                          className="record-field-control"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {saveMutation.isError && (
+                <div role="alert" className="mt-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+                  {(saveMutation.error as any)?.response?.data?.error?.message ?? 'Unable to save record'}
+                </div>
+              )}
             </div>
+            <footer className="record-dialog-footer">
+              <p className="hidden text-xs text-muted sm:block">Changes apply to this workspace.</p>
+              <div className="record-dialog-actions">
+                <button
+                  type="button"
+                  disabled={saveMutation.isPending}
+                  onClick={() => {
+                    setModalOpen(false);
+                    setEditingId(null);
+                  }}
+                  className="record-dialog-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveMutation.isPending}
+                  className="record-dialog-primary"
+                >
+                  {!saveMutation.isPending && <Check size={15} strokeWidth={2.1} aria-hidden="true" />}
+                  {saveMutation.isPending ? 'Saving…' : editingId ? 'Save changes' : `Create ${meta.singular}`}
+                </button>
+              </div>
+            </footer>
           </form>
         </dialog>
       )}
