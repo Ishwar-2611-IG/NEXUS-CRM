@@ -139,11 +139,19 @@ describe.skipIf(!enabled)('tenant isolation (PostgreSQL integration)', () => {
       },
     });
     const own = await prisma.lead.create({
-      data: { orgId: orgA!.id, firstName: 'Own', lastName: 'Lead', assignedToId: repA.id },
+      data: { orgId: orgA!.id, firstName: 'Own', lastName: 'Lead', assignedToId: repA.id, source: 'REFERRAL', status: 'CONVERTED' },
     });
     const other = await prisma.lead.create({
-      data: { orgId: orgA!.id, firstName: 'Other', lastName: 'Lead', assignedToId: repB.id },
+      data: { orgId: orgA!.id, firstName: 'Other', lastName: 'Lead', assignedToId: repB.id, source: 'WEBSITE' },
     });
+    await prisma.task.createMany({ data: [
+      { orgId: orgA!.id, assigneeId: repA.id, title: 'Overdue own task', dueAt: new Date(Date.now() - 86400000) },
+      { orgId: orgA!.id, assigneeId: repB.id, title: 'Overdue other task', dueAt: new Date(Date.now() - 86400000) },
+    ] });
+    await prisma.deal.createMany({ data: [
+      { orgId: orgA!.id, ownerId: repA.id, title: 'Won own deal', stage: 'WON', amount: 300 },
+      { orgId: orgA!.id, ownerId: repB.id, title: 'Won other deal', stage: 'WON', amount: 900 },
+    ] });
     const token = signAccessToken({ sub: repA.id, orgId: orgA!.id, role: repA.role });
     const list = await request(createApp())
       .get('/api/v1/leads')
@@ -157,6 +165,12 @@ describe.skipIf(!enabled)('tenant isolation (PostgreSQL integration)', () => {
     expect(dashboard.status).toBe(200);
     expect(dashboard.body.data.scope).toBe('PERSONAL');
     expect(dashboard.body.data.dailyActivity).toHaveLength(30);
+    expect(dashboard.body.data.analytics.leadSources).toEqual({ REFERRAL: 1 });
+    expect(dashboard.body.data.analytics.leadStatuses).toEqual({ CONVERTED: 1 });
+    expect(dashboard.body.data.analytics.taskBreakdown).toEqual({ pending: 0, inProgress: 0, done: 0, overdue: 1, cancelled: 0 });
+    expect(dashboard.body.data.analytics.monthlyIntake).toHaveLength(6);
+    expect(dashboard.body.data.analytics.monthlyIntake.at(-1)).toMatchObject({ leads: 1, deals: 1 });
+    expect(dashboard.body.data.pipeline.WON.amounts).toEqual({ INR: 300 });
     const update = await request(createApp())
       .patch(`/api/v1/leads/${other.id}`)
       .set('Authorization', `Bearer ${token}`)

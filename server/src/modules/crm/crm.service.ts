@@ -586,6 +586,9 @@ export async function dashboard(user: Actor) {
     dealGroups,
     recentActivities,
     dailyRows,
+    leadGroups,
+    taskRows,
+    monthlyRows,
   ] = await Promise.all([
     prisma.lead.count({ where: leadWhere }),
     prisma.contact.count({ where: contactWhere }),
@@ -606,6 +609,33 @@ export async function dashboard(user: Actor) {
     prisma.$queryRaw<Array<{ day: string; count: bigint }>>(
       Prisma.sql`WITH org AS (SELECT "id", "timezone" FROM "Organization" WHERE "id"=${orgId}::uuid), days AS (SELECT generate_series(date_trunc('day', now() AT TIME ZONE org."timezone") - interval '29 days', date_trunc('day', now() AT TIME ZONE org."timezone"), interval '1 day') AS local_day, org."timezone" AS timezone FROM org) SELECT to_char(days.local_day, 'YYYY-MM-DD') AS day, COUNT(a."id")::bigint AS count FROM days LEFT JOIN "Activity" a ON a."orgId"=${orgId}::uuid AND a."createdAt">=((days.local_day AT TIME ZONE days.timezone) AT TIME ZONE 'UTC') AND a."createdAt"<(((days.local_day + interval '1 day') AT TIME ZONE days.timezone) AT TIME ZONE 'UTC') ${rep ? Prisma.sql`AND a."actorId"=${user.id}::uuid` : Prisma.empty} GROUP BY days.local_day ORDER BY days.local_day`,
     ),
+    prisma.lead.groupBy({
+      by: ['source', 'status'],
+      where: leadWhere,
+      _count: { _all: true },
+    }),
+    prisma.$queryRaw<Array<{ status: string; count: bigint; overdue: bigint }>>(
+      Prisma.sql`SELECT "status"::text AS status, COUNT(*)::bigint AS count,
+        COUNT(*) FILTER (WHERE "status" IN ('TODO','IN_PROGRESS') AND "dueAt" < (now() AT TIME ZONE 'UTC'))::bigint AS overdue
+        FROM "Task" WHERE "orgId"=${orgId}::uuid AND "deletedAt" IS NULL
+        ${rep ? Prisma.sql`AND "assigneeId"=${user.id}::uuid` : Prisma.empty}
+        GROUP BY "status"`,
+    ),
+    prisma.$queryRaw<Array<{ month: string; leads: bigint; deals: bigint }>>(
+      Prisma.sql`WITH org AS (SELECT "timezone" FROM "Organization" WHERE "id"=${orgId}::uuid),
+        months AS (SELECT generate_series(date_trunc('month', now() AT TIME ZONE org."timezone") - interval '5 months',
+          date_trunc('month', now() AT TIME ZONE org."timezone"), interval '1 month') AS local_month, org."timezone" AS timezone FROM org),
+        bounds AS (SELECT local_month, (local_month AT TIME ZONE timezone) AT TIME ZONE 'UTC' AS start_at,
+          ((local_month + interval '1 month') AT TIME ZONE timezone) AT TIME ZONE 'UTC' AS end_at FROM months)
+        SELECT to_char(local_month, 'YYYY-MM') AS month,
+          (SELECT COUNT(*) FROM "Lead" l WHERE l."orgId"=${orgId}::uuid AND l."deletedAt" IS NULL
+            AND l."createdAt">=bounds.start_at AND l."createdAt"<bounds.end_at
+            ${rep ? Prisma.sql`AND l."assignedToId"=${user.id}::uuid` : Prisma.empty}) AS leads,
+          (SELECT COUNT(*) FROM "Deal" d WHERE d."orgId"=${orgId}::uuid AND d."deletedAt" IS NULL
+            AND d."createdAt">=bounds.start_at AND d."createdAt"<bounds.end_at
+            ${rep ? Prisma.sql`AND d."ownerId"=${user.id}::uuid` : Prisma.empty}) AS deals
+        FROM bounds ORDER BY local_month`,
+    ),
   ]);
   const dailyActivity = dailyRows.map((row) => ({ date: row.day, count: Number(row.count) }));
   const pipeline: Record<
@@ -624,7 +654,28 @@ export async function dashboard(user: Actor) {
   }
   const totals = Object.values(openAmounts);
   const totalPipelineValue = totals.length > 1 ? null : (totals[0] ?? 0);
+  const leadSources: Record<string, number> = {};
+  const leadStatuses: Record<string, number> = {};
+  for (const row of leadGroups) {
+    leadSources[row.source] = (leadSources[row.source] ?? 0) + row._count._all;
+    leadStatuses[row.status] = (leadStatuses[row.status] ?? 0) + row._count._all;
+  }
+  const taskBreakdown = { pending: 0, inProgress: 0, done: 0, overdue: 0, cancelled: 0 };
+  for (const row of taskRows) {
+    const count = Number(row.count), overdue = Number(row.overdue);
+    if (row.status === 'TODO') taskBreakdown.pending = count - overdue;
+    if (row.status === 'IN_PROGRESS') taskBreakdown.inProgress = count - overdue;
+    if (row.status === 'DONE') taskBreakdown.done = count;
+    if (row.status === 'CANCELLED') taskBreakdown.cancelled = count;
+    taskBreakdown.overdue += overdue;
+  }
   return {
+    analytics: {
+      leadSources,
+      leadStatuses,
+      taskBreakdown,
+      monthlyIntake: monthlyRows.map((row) => ({ month: row.month, leads: Number(row.leads), deals: Number(row.deals) })),
+    },
     openAmounts,
     leadCount,
     contactCount,

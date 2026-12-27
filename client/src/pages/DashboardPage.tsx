@@ -1,15 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   BriefcaseBusiness,
-  Building2,
+  TrendingUp,
+  Target,
+  ChartNoAxesCombined,
   CircleDollarSign,
-  ListTodo,
   Users,
   Clock3,
 } from 'lucide-react';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -35,6 +43,12 @@ type DashboardData = {
   }>;
   dailyActivity: Array<{ date: string; count: number }>;
   scope: 'PERSONAL' | 'ORGANIZATION';
+  analytics?: {
+    leadSources: Record<string, number>;
+    leadStatuses: Record<string, number>;
+    taskBreakdown: { pending: number; inProgress: number; done: number; overdue: number; cancelled: number };
+    monthlyIntake: Array<{ month: string; leads: number; deals: number }>;
+  };
 };
 
 const money = (amounts: Record<string, number> = {}) =>
@@ -57,6 +71,39 @@ export function activityChartData(rows: DashboardData['dailyActivity']) {
     value: count,
   }));
 }
+const tone = {
+  green: '#3D7669', sage: '#83ADA0', mint: '#B7D3C5', amber: '#C88C4D', rose: '#C3777B', grey: '#A3ADA8',
+};
+const tooltipStyle = { border: '1px solid #D1DDD8', borderRadius: 12, fontSize: 12 };
+const axisTick = { fill: '#647972', fontSize: 11 };
+const monthlyFormatter = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+
+export function chartMetrics(data?: DashboardData) {
+  const won = data?.pipeline?.WON?.count ?? 0;
+  const lost = data?.pipeline?.LOST?.count ?? 0;
+  const open = ['QUALIFICATION', 'PROPOSAL', 'NEGOTIATION'].reduce((sum, key) => sum + (data?.pipeline?.[key]?.count ?? 0), 0);
+  const converted = data?.analytics?.leadStatuses?.CONVERTED ?? 0;
+  const conversion = data?.analytics && data.leadCount > 0 ? 100 * converted / data.leadCount : null;
+  return { won, lost, open, converted, conversion };
+}
+const Card = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) => (
+  <section className="min-w-0 rounded-[20px] border border-[#DFE9E2] bg-white p-5 shadow-soft md:p-6">
+    <h3 className="font-display text-base font-extrabold tracking-tight">{title}</h3>
+    <p className="mt-1 text-xs leading-relaxed text-muted">{hint}</p>
+    {children}
+  </section>
+);
+const EmptyChart = ({ label }: { label: string }) => (
+  <div className="flex h-[220px] flex-col items-center justify-center rounded-2xl bg-[#F5F8F6] text-center text-xs text-muted">
+    <ChartNoAxesCombined className="mb-2 text-sage-700" size={25} strokeWidth={1.5} />{label}
+  </div>
+);
+const Swatch = ({ label, color, value }: { label: string; color: string; value?: number }) => (
+  <div className="flex items-center justify-between gap-2 text-xs text-muted">
+    <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{backgroundColor:color}} />{label}</span>
+    {value !== undefined && <span className="font-bold tabular-nums text-ink">{value}</span>}
+  </div>
+);
 export function DashboardPage() {
   const { user } = useAuth();
   const { data, isLoading, isError } = useQuery({
@@ -70,32 +117,34 @@ export function DashboardPage() {
         Unable to load the dashboard. Refresh to retry.
       </p>
     );
+  const metrics = chartMetrics(data);
   const stats = [
-    {
-      label: 'Total leads',
-      value: data?.leadCount ?? 0,
-      icon: Users,
-      sub: data?.scope === 'PERSONAL' ? 'Assigned to you' : 'Across your workspace',
-    },
-    {
-      label: 'Contacts',
-      value: data?.contactCount ?? 0,
-      icon: Building2,
-      sub: 'Customer relationships',
-    },
-    {
-      label: 'Open pipeline',
-      value: money(data?.openAmounts),
-      icon: CircleDollarSign,
-      sub: 'Open opportunities only',
-    },
-    {
-      label: 'Open tasks',
-      value: data?.openTasks ?? 0,
-      icon: ListTodo,
-      sub: 'Needs your attention',
-    },
+    { label: 'Total leads', value: data?.leadCount ?? 0, icon: Users, sub: data?.scope === 'PERSONAL' ? 'Assigned to you' : 'Active workspace leads' },
+    { label: 'Won deal value', value: money(data?.pipeline?.WON?.amounts), icon: TrendingUp, sub: `${metrics.won} won deals · not payments received` },
+    { label: 'Open pipeline', value: money(data?.openAmounts), icon: CircleDollarSign, sub: `${metrics.open} open opportunities` },
+    { label: 'Lead conversion', value: metrics.conversion === null ? '—' : `${metrics.conversion.toFixed(1)}%`, icon: Target, sub: data?.analytics ? `${metrics.converted} of ${data.leadCount} leads converted` : 'Converted / total leads' },
   ];
+  const monthly = (data?.analytics?.monthlyIntake ?? []).map(row => ({
+    ...row, name: monthlyFormatter.format(new Date(row.month + '-01T00:00:00Z')),
+  }));
+  const leadSources = ['WEBSITE', 'REFERRAL', 'LINKEDIN', 'CAMPAIGN', 'OTHER'].map(key => ({
+    name: key.charAt(0) + key.slice(1).toLowerCase(), value: data?.analytics?.leadSources[key] ?? 0,
+  }));
+  const outcomes = [
+    { name: 'Open', value: metrics.open, color: tone.sage },
+    { name: 'Won', value: metrics.won, color: tone.green },
+    { name: 'Lost', value: metrics.lost, color: tone.rose },
+  ];
+  const totalDeals = outcomes.reduce((sum, row) => sum + row.value, 0);
+  const tb = data?.analytics?.taskBreakdown;
+  const tasks = [
+    { name: 'Pending', value: tb?.pending ?? 0, color: tone.sage },
+    { name: 'In progress', value: tb?.inProgress ?? 0, color: tone.amber },
+    { name: 'Completed', value: tb?.done ?? 0, color: tone.green },
+    { name: 'Overdue', value: tb?.overdue ?? 0, color: tone.rose },
+    { name: 'Cancelled', value: tb?.cancelled ?? 0, color: tone.grey },
+  ];
+  const totalTasks = tasks.reduce((sum, row) => sum + row.value, 0);
   return (
     <div className="space-y-7">
       <div className="flex flex-col justify-between gap-5 rounded-[16px] border border-line bg-[#D6E4DB] p-6 sm:flex-row sm:items-end md:p-8">
@@ -106,11 +155,16 @@ export function DashboardPage() {
               .toUpperCase()}
           </div>
           <h2 className="font-display text-[25px] font-bold tracking-tight md:text-[28px]">
-            Good morning.<span className="ml-2 inline-block text-[#5E736E]">Here's your overview.</span>
+            CRM overview<span className="ml-2 inline-block text-[#5E736E]">Your workspace at a glance.</span>
           </h2>
           <p className="mt-2 max-w-xl text-sm text-muted">
             A clear view of what's moving across your customer relationships.
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-[#45685E]">
+          {[['Contacts',data?.contactCount],['Companies',data?.companyCount],['Open tasks',data?.openTasks]].map(([label,value]) =>
+            <span key={label} className="rounded-full bg-white/65 px-3 py-2">{label} <span className="ml-1 font-bold tabular-nums text-ink">{isLoading ? '—' : value ?? 0}</span></span>
+          )}
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -131,6 +185,68 @@ export function DashboardPage() {
           </div>
         ))}
       </div>
+      {data && !data.analytics && <div role="status" className="rounded-xl bg-[#F5F8F6] px-4 py-3 text-xs text-muted">New analytics are not available yet. Refresh after the service update.</div>}
+      {!!data?.analytics && <>
+        <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
+          <Card title="New leads & deals" hint="Records created in the last six calendar months · workspace timezone">
+            <div className="mt-5 flex gap-5"><Swatch label="Leads" color={tone.green}/><Swatch label="Deals" color={tone.amber}/></div>
+            <div className="mt-4 h-[248px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={monthly} margin={{top: 8, right: 14, left: -22, bottom: 4}}>
+                  <CartesianGrid stroke="#E5EDE8" vertical={false} strokeDasharray="3 4"/>
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={axisTick} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={axisTick} />
+                  <Tooltip contentStyle={tooltipStyle}/>
+                  <Line type="monotone" dataKey="leads" name="Leads" stroke={tone.green} strokeWidth={3} dot={{r:3}} activeDot={{r:5}}/>
+                  <Line type="monotone" dataKey="deals" name="Deals" stroke={tone.amber} strokeWidth={2.5} dot={{r:3}} activeDot={{r:5}}/>
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+          <Card title="Lead sources" hint="Where active leads came from">
+            <div className="mt-5">
+              {data.leadCount === 0 ? <EmptyChart label="No lead sources yet"/> : <div className="h-[266px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={leadSources} layout="vertical" margin={{top: 6, right: 14, left: 10, bottom: 0}}>
+                    <CartesianGrid horizontal={false} stroke="#E5EDE8" strokeDasharray="3 4"/>
+                    <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={axisTick}/>
+                    <YAxis type="category" dataKey="name" width={75} axisLine={false} tickLine={false} tick={axisTick}/>
+                    <Tooltip contentStyle={tooltipStyle} cursor={{fill:'#F1F6F3'}}/>
+                    <Bar dataKey="value" name="Leads" fill={tone.green} radius={[0,6,6,0]} barSize={22}/>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>}
+            </div>
+          </Card>
+        </div>
+        <div className="grid gap-5 xl:grid-cols-2">
+          <Card title="Deal outcomes" hint="Open, won and lost opportunities · current stage">
+            <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(125px,.8fr)] sm:items-center">
+              {totalDeals ? <div className="relative h-[210px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart><Pie data={outcomes} dataKey="value" nameKey="name" innerRadius="64%" outerRadius="87%" paddingAngle={2} stroke="#fff" strokeWidth={1}>
+                    {outcomes.map(row => <Cell key={row.name} fill={row.color}/>)}
+                  </Pie><Tooltip contentStyle={tooltipStyle}/></PieChart>
+                </ResponsiveContainer>
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="font-display text-3xl font-extrabold tabular-nums">{totalDeals}</span><span className="text-[11px] text-muted">total deals</span></div>
+              </div> : <EmptyChart label="No deals yet"/>}
+              <div className="space-y-4">{outcomes.map(row => <Swatch key={row.name} label={row.name} color={row.color} value={row.value}/>)}
+                <div className="border-t border-line pt-3 text-xs text-muted">Win rate among closed deals <span className="font-bold text-ink">{metrics.won + metrics.lost > 0 ? ((metrics.won/(metrics.won+metrics.lost))*100).toFixed(1) + '%' : '—'}</span></div>
+              </div>
+            </div>
+          </Card>
+          <Card title="Task progress" hint="Current workload; overdue open tasks are counted separately">
+            <div className="mt-7 flex items-end justify-between">
+              <div><span className="font-display text-3xl font-extrabold tabular-nums">{totalTasks}</span><p className="text-xs text-muted">Total active tasks</p></div>
+              <div className="rounded-xl bg-[#EDF4EF] px-3 py-2 text-xs font-semibold text-sage-700">{tb?.done ?? 0} completed</div>
+            </div>
+            {totalTasks ? <div role="img" aria-label={tasks.map(t => `${t.name}: ${t.value}`).join(', ')} className="mt-6 flex h-7 overflow-hidden rounded-lg bg-[#EBF0EC]">
+              {tasks.filter(row => row.value > 0).map(row => <span key={row.name} title={`${row.name}: ${row.value}`} style={{width: `${100*row.value/totalTasks}%`,backgroundColor:row.color}}/>)}
+            </div> : <p className="mt-6 rounded-lg bg-[#F5F8F6] p-3 text-center text-xs text-muted">No tasks created yet.</p>}
+            <div className="mt-6 grid gap-x-5 gap-y-4 sm:grid-cols-2">{tasks.map(row => <Swatch key={row.name} label={row.name} color={row.color} value={row.value}/>)}</div>
+          </Card>
+        </div>
+      </>}
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <section className="min-w-0 rounded-[16px] border border-line bg-white p-5 shadow-soft md:p-6">
           <div className="flex items-start justify-between">
