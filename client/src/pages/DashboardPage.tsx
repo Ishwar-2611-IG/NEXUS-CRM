@@ -9,8 +9,6 @@ import {
   Clock3,
 } from 'lucide-react';
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   Cell,
@@ -51,12 +49,12 @@ type DashboardData = {
   };
 };
 
-const money = (amounts: Record<string, number> = {}) =>
+export const money = (amounts: Record<string, number> = {}) =>
   Object.entries(amounts)
     .map(([currency, value]) =>
       /^[A-Za-z]{3}$/.test(currency)
-        ? new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(value)
-        : `${value} ${currency}`,
+        ? new Intl.NumberFormat('en-IN', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)
+        : `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value)} ${currency}`,
     )
     .join(' · ') || '₹0';
 
@@ -76,6 +74,7 @@ const tone = {
 };
 const tooltipStyle = { border: '1px solid #D1DDD8', borderRadius: 12, fontSize: 12 };
 const axisTick = { fill: '#647972', fontSize: 11 };
+const percent = (value: number) => new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 }).format(value / 100);
 const monthlyFormatter = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
 export function chartMetrics(data?: DashboardData) {
@@ -122,13 +121,13 @@ export function DashboardPage() {
     { label: 'Total leads', value: data?.leadCount ?? 0, icon: Users, sub: data?.scope === 'PERSONAL' ? 'Assigned to you' : 'Active workspace leads' },
     { label: 'Won deal value', value: money(data?.pipeline?.WON?.amounts), icon: TrendingUp, sub: `${metrics.won} won deals · not payments received` },
     { label: 'Open pipeline', value: money(data?.openAmounts), icon: CircleDollarSign, sub: `${metrics.open} open opportunities` },
-    { label: 'Lead conversion', value: metrics.conversion === null ? '—' : `${metrics.conversion.toFixed(1)}%`, icon: Target, sub: data?.analytics ? `${metrics.converted} of ${data.leadCount} leads converted` : 'Converted / total leads' },
+    { label: 'Lead conversion', value: metrics.conversion === null ? '—' : percent(metrics.conversion), icon: Target, sub: data?.analytics ? `${metrics.converted} of ${data.leadCount} leads converted` : 'Converted / total leads' },
   ];
   const monthly = (data?.analytics?.monthlyIntake ?? []).map(row => ({
     ...row, name: monthlyFormatter.format(new Date(row.month + '-01T00:00:00Z')),
   }));
   const leadSources = ['WEBSITE', 'REFERRAL', 'LINKEDIN', 'CAMPAIGN', 'OTHER'].map(key => ({
-    name: key.charAt(0) + key.slice(1).toLowerCase(), value: data?.analytics?.leadSources[key] ?? 0,
+    name: key === 'LINKEDIN' ? 'LinkedIn' : key.charAt(0) + key.slice(1).toLowerCase(), value: data?.analytics?.leadSources[key] ?? 0,
   }));
   const outcomes = [
     { name: 'Open', value: metrics.open, color: tone.sage },
@@ -145,6 +144,8 @@ export function DashboardPage() {
     { name: 'Cancelled', value: tb?.cancelled ?? 0, color: tone.grey },
   ];
   const totalTasks = tasks.reduce((sum, row) => sum + row.value, 0);
+  const activity = activityChartData(data?.dailyActivity ?? []);
+  const totalActivity = activity.reduce((sum, row) => sum + row.value, 0);
   return (
     <div className="space-y-7">
       <div className="flex flex-col justify-between gap-5 rounded-[16px] border border-line bg-[#D6E4DB] p-6 sm:flex-row sm:items-end md:p-8">
@@ -231,13 +232,13 @@ export function DashboardPage() {
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="font-display text-3xl font-extrabold tabular-nums">{totalDeals}</span><span className="text-[11px] text-muted">total deals</span></div>
               </div> : <EmptyChart label="No deals yet"/>}
               <div className="space-y-4">{outcomes.map(row => <Swatch key={row.name} label={row.name} color={row.color} value={row.value}/>)}
-                <div className="border-t border-line pt-3 text-xs text-muted">Win rate among closed deals <span className="font-bold text-ink">{metrics.won + metrics.lost > 0 ? ((metrics.won/(metrics.won+metrics.lost))*100).toFixed(1) + '%' : '—'}</span></div>
+                <div className="border-t border-line pt-3 text-xs text-muted">Win rate among closed deals <span className="font-bold text-ink">{metrics.won + metrics.lost > 0 ? percent(100 * metrics.won / (metrics.won + metrics.lost)) : '—'}</span></div>
               </div>
             </div>
           </Card>
           <Card title="Task progress" hint="Current workload; overdue open tasks are counted separately">
             <div className="mt-7 flex items-end justify-between">
-              <div><span className="font-display text-3xl font-extrabold tabular-nums">{totalTasks}</span><p className="text-xs text-muted">Total active tasks</p></div>
+              <div><span className="font-display text-3xl font-extrabold tabular-nums">{totalTasks}</span><p className="text-xs text-muted">Total tasks</p></div>
               <div className="rounded-xl bg-[#EDF4EF] px-3 py-2 text-xs font-semibold text-sage-700">{tb?.done ?? 0} completed</div>
             </div>
             {totalTasks ? <div role="img" aria-label={tasks.map(t => `${t.name}: ${t.value}`).join(', ')} className="mt-6 flex h-7 overflow-hidden rounded-lg bg-[#EBF0EC]">
@@ -255,40 +256,23 @@ export function DashboardPage() {
               <p className="mt-1 text-xs text-muted">Daily activity over the last 30 days</p>
             </div>
           </div>
-          <div className="mt-6 h-[230px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={activityChartData(data?.dailyActivity ?? [])}
-                margin={{ top: 5, right: 5, left: -25, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6F9A90" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#6F9A90" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#D1DDD8" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#5E736E', fontSize: 11 }}
-                  dy={10}
-                />
-                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#5E736E', fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{ border: '1px solid #D1DDD8', borderRadius: 12, fontSize: 12 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#2E5A54"
-                  strokeWidth={2.5}
-                  fill="url(#activityFill)"
-                />
-              </AreaChart>
+          <div className="mt-4 flex items-baseline gap-2">
+            <span className="font-display text-2xl font-extrabold tabular-nums text-ink">{isLoading ? '—' : totalActivity}</span>
+            <span className="text-xs text-muted">recorded CRM actions</span>
+          </div>
+          {isLoading ? <div className="mt-4"><EmptyChart label="Loading daily activity…"/></div> : totalActivity === 0 ? <div className="mt-4"><EmptyChart label="No recorded CRM activity in the last 30 days"/></div> : (
+          <div className="mt-4 h-[230px]">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart data={activity} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
+                <CartesianGrid stroke="#DFE9E2" strokeDasharray="3 4" vertical={false} />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={axisTick} minTickGap={24} />
+                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={axisTick} width={34} domain={[0, 'auto']} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: '#F1F6F3' }} />
+                <Bar dataKey="value" name="CRM actions" fill={tone.green} radius={[4, 4, 0, 0]} maxBarSize={28} />
+              </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </section>
         <section className="min-w-0 rounded-[16px] border border-line bg-white p-5 shadow-soft md:p-6">
           <div className="flex items-center justify-between">
